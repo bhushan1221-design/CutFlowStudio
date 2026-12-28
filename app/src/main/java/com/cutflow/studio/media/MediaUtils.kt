@@ -227,11 +227,38 @@ object MediaUtils {
         return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
 
+    private val thumbCache = mutableMapOf<String, Bitmap>()
+
+    fun loadThumbnailBitmap(context: Context, uriString: String, timeMs: Long, isImage: Boolean): Bitmap? {
+        val key = "$uriString@${timeMs / 1000L}"
+        thumbCache[key]?.let { return it }
+        val bmp = runCatching {
+            val uri = Uri.parse(uriString)
+            val raw = extractFrameBitmap(context, uri, timeMs, isImage) ?: return@runCatching null
+            val targetH = 112
+            val ratio = raw.width.toFloat() / raw.height.coerceAtLeast(1).toFloat()
+            val targetW = (targetH * ratio).toInt().coerceIn(64, 200)
+            Bitmap.createScaledBitmap(raw, targetW, targetH, true)
+        }.getOrNull()
+        if (bmp != null) {
+            if (thumbCache.size > 60) thumbCache.clear()
+            thumbCache[key] = bmp
+        }
+        return bmp
+    }
+
     fun formatTimeMs(ms: Long): String {
         val totalSec = (ms / 1000L).coerceAtLeast(0L)
         val min = totalSec / 60L
         val sec = totalSec % 60L
         val tenths = (ms % 1000L) / 100L
         return "%02d:%02d.%d".format(min, sec, tenths)
+    }
+
+    fun formatTimeShort(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val min = totalSec / 60L
+        val sec = totalSec % 60L
+        return "%02d:%02d".format(min, sec)
     }
 }
